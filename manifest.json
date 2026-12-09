@@ -1,0 +1,43 @@
+{
+  "// what": "C++ core of the wasm Python interpreter: mini numpy (NDArray) and mini matplotlib (Figure/Axes)",
+  "user_include": "./include",
+  "rosetta_include": "./extern/rosetta/include",
+  "module_name": "_pyw",
+  "version": "0.1.0",
+  "targets": ["python", "python-wasm", "markdown"],
+  "user_sources": ["./src/*.cpp"],
+  "namespace": "pyw",
+  "classes": [
+    { "name": "NDArray", "header": "pyw/ndarray.h" },
+    { "name": "Random",  "header": "pyw/ndarray.h" },
+    { "name": "Axes",    "header": "pyw/plot.h" },
+    { "name": "Figure",  "header": "pyw/plot.h" }
+  ],
+  "functions": [
+    { "name": "zeros", "header": "pyw/ndarray.h" },
+    { "name": "ones", "header": "pyw/ndarray.h" },
+    { "name": "full", "header": "pyw/ndarray.h" },
+    { "name": "arange", "header": "pyw/ndarray.h" },
+    { "name": "linspace", "header": "pyw/ndarray.h" },
+    { "name": "logspace", "header": "pyw/ndarray.h" },
+    { "name": "eye", "header": "pyw/ndarray.h" },
+    { "name": "concatenate", "header": "pyw/ndarray.h" },
+    { "name": "stack", "header": "pyw/ndarray.h" },
+    { "name": "meshgrid", "header": "pyw/ndarray.h" },
+    { "name": "where", "header": "pyw/ndarray.h" },
+    { "name": "broadcast_shapes", "header": "pyw/ndarray.h" },
+    { "name": "interp", "header": "pyw/ndarray.h" },
+    { "name": "histogram_counts", "header": "pyw/ndarray.h" },
+    { "name": "polyfit", "header": "pyw/ndarray.h" },
+    { "name": "polyval", "header": "pyw/ndarray.h" },
+    { "name": "unique", "header": "pyw/ndarray.h" },
+    { "name": "convolve", "header": "pyw/ndarray.h" },
+    { "name": "trapezoid", "header": "pyw/ndarray.h" },
+    { "name": "solve", "header": "pyw/ndarray.h" },
+    { "name": "inv", "header": "pyw/ndarray.h" },
+    { "name": "det", "header": "pyw/ndarray.h" },
+    { "name": "norm", "header": "pyw/ndarray.h" },
+    { "name": "eigvalsh", "header": "pyw/ndarray.h" },
+    { "name": "outer", "header": "pyw/ndarray.h" }
+  ]
+}
