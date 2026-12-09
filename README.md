@@ -6,7 +6,7 @@ machinery is written in C++ and bound to Python by
 
 <p align="center">
   <a href="https://rosetta-bindings.github.io/pyw/">
-    <img src="docs/launch.svg" width="600" alt="Launch the interpreter">
+    <img src="docs/launch.svg" width="650" alt="Launch the interpreter">
   </a>
 </p>
 
