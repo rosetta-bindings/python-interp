@@ -109,6 +109,24 @@ public:
     void contourf(const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z,
                   std::size_t levels, const std::string& cmap);
     /**
+     * @brief Contour lines of a rows x cols grid sampled at (x, y) coordinates.
+     *
+     * Only the levels strictly inside the data range are drawn, as in matplotlib.
+     * @param x one coordinate per column
+     * @param y one coordinate per row
+     * @param levels the values to draw lines at; empty: about `nlevels` nicely rounded values
+     * @param nlevels number of levels to aim for when `levels` is empty
+     * @param cmap colormap coloring the lines by level when `colors` is empty
+     * @param colors line colors, cycled over the levels; empty: from `cmap`
+     * @param linewidths line widths in points, cycled over the levels; empty: 1.5
+     * @param linestyle "-", "--", "-." or ":"; empty: solid, but dashed for the negative
+     *        levels when every line has the same color
+     */
+    void contour(const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z,
+                 const std::vector<double>& levels, std::size_t nlevels, const std::string& cmap,
+                 const std::vector<std::string>& colors, const std::vector<double>& linewidths,
+                 const std::string& linestyle);
+    /**
      * @brief Pie chart.
      * @param pct_labels text drawn inside each wedge (empty: none)
      * @param startangle angle of the first wedge's start, degrees counter-clockwise from +x
@@ -122,7 +140,7 @@ public:
      */
     void text(double x, double y, const std::string& s, const std::string& color, double fontsize,
               const std::string& ha, const std::string& va);
-    /// Colorbar for the last color-mapped artist (image, scatter values, contourf).
+    /// Colorbar for the last color-mapped artist (image, scatter values, contourf, contour).
     void colorbar(const std::string& label);
 
     // ---- decoration --------------------------------------------------------------

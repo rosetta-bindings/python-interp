@@ -51,7 +51,7 @@ have run, since it writes `bindings/python-wasm/`:
 source <emsdk>/emsdk_env.sh
 emcmake cmake -S web -B build-wasm
 cmake --build build-wasm --parallel        # -> build-wasm/pyw.mjs, pyw.wasm, pyw.data + the page
-python3 -m http.server -d build-wasm 8000  # then open http://localhost:8000
+python3 web/serve.py   # build-wasm/ on http://localhost:8000, cross-origin isolated so Stop keeps the variables
 ```
 
 `web/CMakeLists.txt` is short: it adds `bindings/python-wasm/`, which rosetta

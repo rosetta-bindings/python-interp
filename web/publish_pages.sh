@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build-wasm}"
 PAGES_REPO="${PAGES_REPO:-rosetta-bindings/pyw}"
 URL="https://github.com/$PAGES_REPO.git"
-FILES=(index.html app.js examples.js highlight.js style.css pyw.mjs pyw.wasm pyw.data)
+FILES=(index.html app.js worker.js examples.js highlight.js workspace.js style.css lookup-logo.webp pyw.mjs pyw.wasm pyw.data)
 
 for f in "${FILES[@]}"; do
     [[ -f "$BUILD_DIR/$f" ]] || { echo "missing $BUILD_DIR/$f: build first (README, step 2)" >&2; exit 1; }

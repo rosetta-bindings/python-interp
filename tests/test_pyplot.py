@@ -41,6 +41,11 @@ CASES = {
     "lines": lambda: (plt.axhline(0.5, color="k", ls="--"), plt.axvline(2, color="r")),
     "imshow": lambda: (plt.imshow(np.arange(12).reshape(3, 4), cmap="hot"), plt.colorbar(label="v")),
     "contourf": lambda: plt.contourf(*np.meshgrid(x, x), np.sin(np.meshgrid(x, x)[0]) * np.cos(np.meshgrid(x, x)[1])),
+    "contour": lambda: (plt.contourf(*np.meshgrid(x, x), np.sin(np.meshgrid(x, x)[0]) * np.cos(np.meshgrid(x, x)[1]), levels=10),
+                        plt.contour(*np.meshgrid(x, x), np.sin(np.meshgrid(x, x)[0]) * np.cos(np.meshgrid(x, x)[1]), levels=10,
+                                    colors="white", linewidths=0.5)),
+    "contour_cmap": lambda: (plt.contour(x, x, np.sin(np.meshgrid(x, x)[0]) * np.cos(np.meshgrid(x, x)[1]), [-0.5, 0, 0.5],
+                                         cmap="plasma", linestyles="--"), plt.colorbar()),
     "pie": lambda: plt.pie([1, 2, 3], labels=["a", "b", "c"], autopct="%.1f%%"),
     "text_math": lambda: (plt.plot([0, 1]), plt.text(0.5, 0.5, r"$\alpha^2 + \beta_i$", ha="center"), plt.title(r"$E = mc^2$")),
     "log": lambda: (plt.plot([1, 10, 100], [1, 1e3, 1e6]), plt.xscale("log"), plt.yscale("log")),
@@ -75,7 +80,8 @@ for name, fn in CASES.items():
 
 # errors surface as Python exceptions with the C++ message
 for bad, expected in [(lambda: plt.plot([1, 2], [1]), ValueError), (lambda: plt.plot([1], [1], color="nocolor"), ValueError),
-                      (lambda: plt.savefig("x.png"), ValueError), (lambda: plt.imshow(np.zeros((2, 2)), cmap="nope"), ValueError)]:
+                      (lambda: plt.savefig("x.png"), ValueError), (lambda: plt.imshow(np.zeros((2, 2)), cmap="nope"), ValueError),
+                      (lambda: plt.contour(np.zeros((2, 2)), colors="nocolor"), ValueError)]:
     plt.figure()
     try:
         bad()

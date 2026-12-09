@@ -170,6 +170,14 @@ def _wrap_array(c):
     return out
 
 
+def _row(c, shape, dt):
+    """ndarray of a C++ array whose shape and dtype are already known."""
+    out = ndarray.__new__(ndarray)
+    out._a = c
+    out._m = (c, shape, dt)
+    return out
+
+
 def _is_scalar_input(x):
     return isinstance(x, (_numbers.Number, _bi.bool)) and not isinstance(x, ndarray)
 
@@ -243,10 +251,19 @@ class ndarray:
     def __iter__(self):
         if self.ndim == 0:
             raise TypeError("iteration over a 0-d array")
+        dt = self._a.dtype()
         if self.ndim == 1:
-            dt = self._a.dtype()
             return iter([_scalar(v, dt) for v in self._a.data()])
-        return (self[i] for i in range(self.shape[0]))
+        # the data is read once and every row built from its slice (for row in a: is common)
+        shape = list(self._a.shape())
+        rest = shape[1:]
+        data = self._a.data()
+        step = len(data) // shape[0] if shape[0] else 0
+        if len(rest) == 1:
+            if dt != "float64":
+                data = [_scalar(v, dt) for v in data]
+            return (_LazyRow._make(data[k * step:(k + 1) * step], dt) for k in range(shape[0]))
+        return (_row(_pyw.NDArray(data[k * step:(k + 1) * step], rest, dt), tuple(rest), dt) for k in range(shape[0]))
 
     def __repr__(self):
         return self._a.repr()
@@ -394,7 +411,52 @@ class ndarray:
             axis += 1
         return starts, stops, steps, drop, newaxes
 
+    def _meta(self):
+        """(shape tuple, dtype name) of the C++ array, cached for as long as _a is the same
+        object (every reshape or astype makes a new one)."""
+        m = self.__dict__.get("_m")
+        if m is None or m[0] is not self._a:
+            m = self._m = (self._a, tuple(self._a.shape()), self._a.dtype())
+        return m[1], m[2]
+
+    def _flat_index(self, key):
+        """Flat index of a[i] (1-D) or a[i, j, ...] given plain ints for every axis; None otherwise."""
+        shape = self._meta()[0]
+        if type(key) is int:
+            key = (key,)
+        elif type(key) is not tuple:
+            return None
+        if len(key) != len(shape) or not shape:
+            return None
+        flat = 0
+        for k, n in zip(key, shape):
+            if type(k) is not int or not -n <= k < n:
+                return None  # the general path reports the error
+            flat = flat * n + (k % n)
+        return flat
+
     def __getitem__(self, key):
+        # fast paths for one element and for one row by plain ints: the loop idioms
+        # (for i ...: a[i], a[i, j], a[i][0]) would otherwise pay the general slicing.
+        # a[i] on a 1-D array is inlined: it is the innermost operation of most loops.
+        a = self._a
+        m = self.__dict__.get("_m")
+        if m is None or m[0] is not a:
+            m = self._m = (a, tuple(a.shape()), a.dtype())
+        if type(key) is int and len(m[1]) == 1 and -m[1][0] <= key < m[1][0]:
+            v = a.item(key)
+            dt = m[2]
+            return v if dt == "float64" else (int(v) if dt == "int64" else _bi.bool(v))
+        flat = self._flat_index(key)
+        if flat is not None:
+            return _scalar(self._a.item(flat), self._meta()[1])
+        if type(key) is int:
+            shape = self._meta()[0]
+            if len(shape) > 1 and -shape[0] <= key < shape[0]:
+                i = key % shape[0]
+                nd = len(shape)
+                return _wrap_array(self._a.select([i] + [0] * (nd - 1), [i + 1] + list(shape[1:]), [1] * nd,
+                                                  [1] + [0] * (nd - 1)))
         key = self._normalize_key(key)
         fancy = [i for i, k in enumerate(key) if self._is_fancy(k)]
         if fancy:
@@ -440,6 +502,11 @@ class ndarray:
         return _wrap_array(sub._a.take([int(v) for v in idx._a.data()], axis))
 
     def __setitem__(self, key, value):
+        if isinstance(value, (_numbers.Number, _bi.bool)) and not isinstance(value, ndarray):
+            flat = self._flat_index(key)
+            if flat is not None:  # one element: a[i, j] = v
+                self._a.set_item(flat, float(value))
+                return
         key = self._normalize_key(key)
         fancy = [i for i, k in enumerate(key) if self._is_fancy(k)]
         val = _core(value)
@@ -601,6 +668,39 @@ class ndarray:
 
     def nonzero(self):
         return nonzero(self)
+
+
+class _LazyRow(ndarray):
+    """A row of a 2-D array met by iteration: its values stay a Python list, so row[i] is a
+    list read, and the C++ array is only made when anything else needs it. Every write goes
+    through that C++ array, so once it exists the list is no longer read."""
+
+    @staticmethod
+    def _make(vals, dt):
+        r = object.__new__(_LazyRow)
+        r._vals = vals
+        r._dt = dt
+        return r
+
+    def __getattr__(self, name):
+        if name == "_a":
+            vals = self.__dict__["_vals"]
+            c = _pyw.NDArray([float(v) for v in vals], [len(vals)], self.__dict__["_dt"])
+            self._a = c
+            return c
+        raise AttributeError(name)
+
+    def __getitem__(self, key):
+        d = self.__dict__
+        if "_a" not in d and type(key) is int:
+            vals = d["_vals"]
+            if -len(vals) <= key < len(vals):
+                return vals[key]
+        return ndarray.__getitem__(self, key)
+
+    def __len__(self):
+        d = self.__dict__
+        return len(d["_vals"]) if "_a" not in d else ndarray.__len__(self)
 
 
 # ---- creation ------------------------------------------------------------------------------

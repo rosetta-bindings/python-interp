@@ -5,11 +5,13 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace pyw {
 
@@ -421,7 +423,8 @@ struct Artist {
     double vmin = NaN, vmax = NaN, startangle = 0;
     std::size_t rows = 0, cols = 0, levels = 0;
     std::vector<double> extent;
-    bool horizontal = false, has_edge = false;
+    std::vector<double> level_values, linewidths; // contour: explicit levels; contour lines: widths
+    bool horizontal = false, has_edge = false, filled = true;
 };
 
 struct AxesImpl {
@@ -597,6 +600,11 @@ void contour_band_polys(const Artist& ar, const std::vector<double>& lv,
 }
 
 std::vector<double> contour_levels(const Artist& ar) {
+    if (!ar.level_values.empty()) {
+        auto lv = ar.level_values;
+        std::sort(lv.begin(), lv.end());
+        return lv;
+    }
     double lo = INFINITY, hi = -INFINITY;
     for (double v : ar.values)
         if (std::isfinite(v)) { lo = std::min(lo, v); hi = std::max(hi, v); }
@@ -608,6 +616,84 @@ std::vector<double> contour_levels(const Artist& ar) {
     lv.push_back(s);
     if (lv.size() < 2) lv = {lo, hi};
     return lv;
+}
+
+/// The levels contour lines are drawn at: those strictly inside the data range (matplotlib's
+/// rule), or the data minimum alone when none is.
+std::vector<double> contour_line_levels(const Artist& ar) {
+    double lo = INFINITY, hi = -INFINITY;
+    for (double v : ar.values)
+        if (std::isfinite(v)) { lo = std::min(lo, v); hi = std::max(hi, v); }
+    std::vector<double> out;
+    for (double l : contour_levels(ar))
+        if (l > lo && l < hi) out.push_back(l);
+    if (out.empty() && std::isfinite(lo)) out.push_back(lo);
+    return out;
+}
+
+/// Iso-lines of one level over the triangles contour_band_polys uses (so they follow the
+/// filled bands' edges exactly), joined into polylines through the grid edges they cross.
+std::vector<std::vector<std::pair<double, double>>> contour_lines(const Artist& ar, double level) {
+    struct Seg {
+        std::uint64_t key[2];
+        std::pair<double, double> p[2];
+        bool used = false;
+    };
+    std::vector<Seg> segs;
+    const std::size_t cols = ar.cols;
+    auto point = [&](std::uint64_t v) { return std::pair<double, double>{ar.x[v % cols], ar.y[v / cols]}; };
+    for (std::size_t i = 0; i + 1 < ar.rows; ++i)
+        for (std::size_t j = 0; j + 1 < cols; ++j) {
+            const std::array<std::uint64_t, 4> v = {i * cols + j, i * cols + j + 1, (i + 1) * cols + j + 1, (i + 1) * cols + j};
+            for (const auto& t : {std::array<int, 3>{0, 1, 2}, std::array<int, 3>{0, 2, 3}}) {
+                Seg s;
+                int n = 0;
+                bool missing = false;
+                for (int e = 0; e < 3 && !missing; ++e) {
+                    const std::uint64_t a = v[t[e]], b = v[t[(e + 1) % 3]];
+                    const double za = ar.values[a], zb = ar.values[b];
+                    if (std::isnan(za) || std::isnan(zb)) { missing = true; break; }
+                    if ((za >= level) == (zb >= level)) continue;
+                    if (n < 2) {
+                        const double f = (level - za) / (zb - za);
+                        const auto pa = point(a), pb = point(b);
+                        s.key[n] = (std::min(a, b) << 32) | std::max(a, b);
+                        s.p[n] = {pa.first + f * (pb.first - pa.first), pa.second + f * (pb.second - pa.second)};
+                    }
+                    ++n;
+                }
+                if (!missing && n == 2) segs.push_back(s);
+            }
+        }
+    std::unordered_multimap<std::uint64_t, std::size_t> at;
+    for (std::size_t k = 0; k < segs.size(); ++k) {
+        at.emplace(segs[k].key[0], k);
+        at.emplace(segs[k].key[1], k);
+    }
+    auto unused_at = [&](std::uint64_t key) -> long {
+        auto [lo, hi] = at.equal_range(key);
+        for (auto it = lo; it != hi; ++it)
+            if (!segs[it->second].used) return static_cast<long>(it->second);
+        return -1;
+    };
+    std::vector<std::vector<std::pair<double, double>>> lines;
+    for (auto& s : segs) {
+        if (s.used) continue;
+        s.used = true;
+        std::deque<std::pair<double, double>> pts = {s.p[0], s.p[1]};
+        for (int dir = 0; dir < 2; ++dir) { // forward from the second end, then back from the first
+            std::uint64_t key = s.key[dir == 0 ? 1 : 0];
+            for (long n; (n = unused_at(key)) >= 0;) {
+                Seg& t = segs[static_cast<std::size_t>(n)];
+                t.used = true;
+                const int far = t.key[0] == key ? 1 : 0;
+                if (dir == 0) pts.push_back(t.p[far]); else pts.push_front(t.p[far]);
+                key = t.key[far];
+            }
+        }
+        lines.emplace_back(pts.begin(), pts.end());
+    }
+    return lines;
 }
 
 /// Color-mapped artist providing the colorbar (cmap, vmin, vmax).
@@ -622,9 +708,10 @@ void mapped_range(const Artist& ar, double& lo, double& hi) {
     lo = ar.vmin;
     hi = ar.vmax;
     if (ar.kind == Artist::Contour) {
-        auto lv = contour_levels(ar);
+        auto lv = ar.filled ? contour_levels(ar) : contour_line_levels(ar);
         lo = lv.front();
         hi = lv.back();
+        if (!(hi > lo)) hi = lo + 1;
         return;
     }
     if (std::isnan(lo) || std::isnan(hi)) {
@@ -866,6 +953,31 @@ void Axes::contourf(const std::vector<double>& x, const std::vector<double>& y, 
     a.levels = levels == 0 ? 7 : levels;
     a.cmap = cmap;
     Colormap{cmap};
+    impl_->artists.push_back(std::move(a));
+}
+
+void Axes::contour(const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z,
+                   const std::vector<double>& levels, std::size_t nlevels, const std::string& cmap,
+                   const std::vector<std::string>& colors, const std::vector<double>& linewidths,
+                   const std::string& linestyle) {
+    if (x.size() * y.size() != z.size()) throw std::invalid_argument("contour: z must have len(y) rows of len(x) values");
+    if (x.size() < 2 || y.size() < 2) throw std::invalid_argument("contour: needs at least a 2 x 2 grid");
+    Artist a;
+    a.kind = Artist::Contour;
+    a.filled = false;
+    a.x = x;
+    a.y = y;
+    a.values = z;
+    a.rows = y.size();
+    a.cols = x.size();
+    a.levels = nlevels == 0 ? 7 : nlevels;
+    a.level_values = levels;
+    a.cmap = cmap;
+    a.colors = colors;
+    a.linewidths = linewidths;
+    a.linestyle = linestyle;
+    Colormap{cmap};
+    for (const auto& c : colors) parse_color(c);
     impl_->artists.push_back(std::move(a));
 }
 
@@ -1183,6 +1295,28 @@ std::string Axes::render_svg(double X, double Y, double W, double H, double dpi,
             break;
         }
         case Artist::Contour: {
+            if (!ar.filled) {
+                const auto lv = contour_line_levels(ar);
+                Colormap cm(ar.cmap.empty() ? "viridis" : ar.cmap);
+                const bool mono = !ar.colors.empty() &&
+                                  std::all_of(ar.colors.begin(), ar.colors.end(), [&](const std::string& c) { return c == ar.colors[0]; });
+                for (std::size_t k = 0; k < lv.size(); ++k) {
+                    std::string d;
+                    for (const auto& line : contour_lines(ar, lv[k]))
+                        for (std::size_t i = 0; i < line.size(); ++i) d += (i ? "L" : "M") + num(px(line[i].first)) + " " + num(py(line[i].second));
+                    if (d.empty()) continue;
+                    const double t = lv.size() > 1 ? (lv[k] - lv.front()) / (lv.back() - lv.front()) : 0;
+                    const RGBA c = ar.colors.empty() ? cm(t) : parse_color(ar.colors[k % ar.colors.size()]);
+                    const double lw = (ar.linewidths.empty() ? 1.5 : ar.linewidths[k % ar.linewidths.size()]) * pt;
+                    const std::string da = dasharray(ar.linestyle.empty() && mono && lv[k] < 0 ? "--" : ar.linestyle, lw);
+                    o << "<path d=\"" << d << "\" fill=\"none\" stroke=\"" << css(c) << "\" stroke-width=\"" << num(lw)
+                      << "\" stroke-linejoin=\"round\"";
+                    if (!da.empty()) o << " stroke-dasharray=\"" << da << "\"";
+                    if (c.a < 1) o << " stroke-opacity=\"" << num(c.a) << "\"";
+                    o << "/>\n";
+                }
+                break;
+            }
             auto lv = contour_levels(ar);
             std::vector<std::vector<std::vector<std::pair<double, double>>>> bands;
             contour_band_polys(ar, lv, bands);

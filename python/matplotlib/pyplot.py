@@ -96,7 +96,7 @@ class Line2D(Artist):
 
 
 class ScalarMappable(Artist):
-    """Color-mapped artist (image, contourf, scatter with c=) usable by colorbar()."""
+    """Color-mapped artist (image, contour, contourf, scatter with c=) usable by colorbar()."""
 
 
 class BarContainer(list):
@@ -242,19 +242,24 @@ class Axes:
 
     def contourf(self, *args, levels=None, cmap=None, **kw):
         _ignore(kw, "alpha", "zorder", "extend")
-        if len(args) >= 3:
-            X, Y, Z = args[:3]
-            if len(args) > 3:
-                levels = args[3]
-        else:
-            Z = args[0]
-            X = Y = None
-        data, rows, cols = _grid(Z)
-        xs = _row_or_axis(X, cols, axis=1)
-        ys = _row_or_axis(Y, rows, axis=0)
+        xs, ys, data, levels = _contour_args(args, levels)
         n = 7 if levels is None else (levels if isinstance(levels, _numbers.Integral) else len(levels) - 1)
         self._ax.contourf(xs, ys, data, int(n), _str(cmap))
         return ScalarMappable(self, "contourf")
+
+    def contour(self, *args, levels=None, colors=None, cmap=None, linewidths=None, linestyles=None, **kw):
+        """Contour lines: contour([X, Y,] Z, [levels], ...), levels a count or the values."""
+        _ignore(kw, "alpha", "zorder", "extend", "origin", "antialiased")
+        xs, ys, data, levels = _contour_args(args, levels)
+        if levels is None or isinstance(levels, _numbers.Integral):
+            values, n = [], 7 if levels is None else int(levels)
+        else:
+            values = _floats(levels)
+            n = len(values)
+        widths = [] if linewidths is None else _floats(linewidths)
+        style = linestyles if linestyles is None or isinstance(linestyles, str) else list(linestyles)[0]
+        self._ax.contour(xs, ys, data, values, n, _str(cmap), _colors(colors), widths, _str(style))
+        return ScalarMappable(self, "contour")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
         _ignore(kw, "shadow", "explode", "wedgeprops", "textprops", "counterclock", "radius")
@@ -374,6 +379,21 @@ def _row_or_axis(v, n, axis):
         data = v._a.data()
         return data[:shape[1]] if axis == 1 else data[::shape[1]]
     return _floats(v)
+
+
+def _contour_args(args, levels):
+    """(x per column, y per row, row-major Z, levels) of contour([X, Y,] Z, [levels])."""
+    if len(args) >= 3:
+        X, Y, Z = args[:3]
+        if len(args) > 3:
+            levels = args[3]
+    else:
+        Z = args[0]
+        X = Y = None
+        if len(args) > 1:
+            levels = args[1]
+    data, rows, cols = _grid(Z)
+    return _row_or_axis(X, cols, axis=1), _row_or_axis(Y, rows, axis=0), data, levels
 
 
 def _ignore(kw, *names):
@@ -594,7 +614,7 @@ def _forward(name):
 
 
 for _name in ("plot", "scatter", "bar", "barh", "hist", "fill_between", "errorbar", "axhline", "axvline",
-              "imshow", "contourf", "pie", "text", "annotate", "grid", "legend", "axis"):
+              "imshow", "contour", "contourf", "pie", "text", "annotate", "grid", "legend", "axis"):
     globals()[_name] = _forward(_name)
 
 

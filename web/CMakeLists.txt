@@ -40,11 +40,12 @@ target_link_libraries(pyw PRIVATE _pyw)
 target_link_options(pyw PRIVATE -lembind)
 rosetta_python_wasm(pyw
     EXPORT_NAME createPyw
-    RUNTIME_METHODS FS
+    RUNTIME_METHODS FS HEAP8
     PRELOAD "${PYW_ROOT}/python@/lib/pyw")
 set_target_properties(pyw PROPERTIES LINK_DEPENDS "${PYW_PY_FILES}")
 
 # The page next to the module.
-foreach(f index.html app.js examples.js highlight.js style.css)
+foreach(f index.html app.js worker.js examples.js highlight.js workspace.js style.css)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${f}" "${CMAKE_CURRENT_BINARY_DIR}/${f}" COPYONLY)
 endforeach()
+configure_file("${PYW_ROOT}/docs/Logodefverttypo1.webp" "${CMAKE_CURRENT_BINARY_DIR}/lookup-logo.webp" COPYONLY)
