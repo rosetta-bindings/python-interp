@@ -4,6 +4,12 @@ CPython compiled to WebAssembly, with a basic **numpy** and **matplotlib** whose
 machinery is written in C++ and bound to Python by
 [rosetta](https://github.com/rosetta-bindings/rosetta).
 
+<p align="center">
+  <a href="https://rosetta-bindings.github.io/pyw/">
+    <img src="docs/launch.svg" width="600" alt="Launch the interpreter">
+  </a>
+</p>
+
 ```
  browser page (web/index.html, app.js)
    │  Module.Interpreter.run(code)      ▲ onOutput(stream, text) / onFigure(svg)
