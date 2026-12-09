@@ -4,7 +4,7 @@
   "rosetta_include": "./extern/rosetta/include",
   "module_name": "_pyw",
   "version": "0.1.0",
-  "targets": ["python", "python-wasm", "markdown"],
+  "targets": ["python", "python-wasm"],
   "user_sources": ["./src/*.cpp"],
   "namespace": "pyw",
   "classes": [
